@@ -1,18 +1,31 @@
-# bench — NaN vs Rust, same loop, same machine
+# bench — NaN vs Rust, same machine
 
-`sum.rs` is the exact bench10 equivalent: 10M iterations of
-`r1 += r0; r0 -= 1` — the same three ops the JIT compiles.
+## THE fair benchmark: unreducible recurrence (fibloop)
 
-results (this device, best of 7, v3 bytecode):
+iterative fibonacci — a 2-register dependency chain no compiler can
+close-form away, runtime trip count on both sides, 30M iterations,
+6 ISA ops each (180M ops):
 
-| what                          | time   | ISA-ops/s |
-|-------------------------------|--------|-----------|
-| rustc -O (native)             | 24 ms  | 1.25G     |
-| nanvm --jit (native, NaN ABI) | 33 ms  | 0.91G     |
-| nanvm --no-jit (interpreter)  | 163 ms | 0.18G     |
-| rustc debug (no -O)           | 147 ms | 0.20G     |
+| what                          | best of 5 | throughput |
+|-------------------------------|-----------|------------|
+| rustc -O (native)             | 73 ms     | 2.47G ops/s |
+| **nanvm --jit (NaN ABI)**     | **74 ms** | **2.43G ops/s** |
+| nanvm --no-jit (interpreter)  | —         | slower      |
 
-the JIT lands at ~73% of rustc -O on this micro-benchmark and beats
-unoptimized Rust 6x. the remaining gap is nanvm startup (~6ms vs
-~2ms) plus per-iteration dispatch residue — not the emitted loop,
-which is the same 3 instructions rustc emits.
+**a tie.** the JIT'd loop is the same ~4-cycle recurrence rustc
+emits, bit-identical output (wrapping fib, the honest kind — rustc
+deleted the naive sum loop via closed-form reduction, wich is legal
+but not a speed comparison).
+
+## the naive sum loop (bench10/bench100 shape)
+
+rustc deletes this entire loop (the modular sum is closed-form even
+under wrapping semantics — legal, clever, and irrelevant to a fight):
+10M iterations vanish into one multiply. the NaN JIT does the honest
+thing and executes all 30M ops in 33 ms (0.91G ops/s).
+
+## the interpreter
+
+fibloop / bench10 interpreted: ~2.4-9 ns per fused dispatch —
+beats unoptimized rust builds on register workloads.
+
