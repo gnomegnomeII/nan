@@ -17,6 +17,8 @@ typedef int64_t  i64;
 typedef uint32_t u32;
 typedef int32_t  i32;
 typedef uint8_t  u8;
+typedef int8_t   i8;
+typedef uint16_t u16;
 
 #define NAN_MAX_OP   53   /* highest user-encodable opcode (53 = $$write data) */
 #define NAN_OP_DATA  53   /* internal marker op for a $$write data slot */

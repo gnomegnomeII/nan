@@ -16,6 +16,7 @@
 
 /* Assemble NaNAsm text into a validated program. */
 NanProgram nan_assemble_text(const char *src, const char *filename);
+NanProgram nan_parse_hard(const char *src, const char *filename);   /* NaNAsm-X */
 
 /* Human-readable address listing (for debugging hand-written code). */
 void nan_write_listing(const NanProgram *p, FILE *out);

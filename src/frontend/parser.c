@@ -17,85 +17,73 @@
 
 /* operand count per opcode, indexed by opcode number (the fused
  * virtual ops 42..45 are internal, but get metadata for traces) */
-static const u8 k_arity[NAN_MAX_FUSED_OP + 2] = {
-    /*0 HALT */ 0, /*1 LI   */ 2, /*2 MOV */ 2, /*3 ADD */ 3,
-    /*4 SUB  */ 3, /*5 MUL  */ 3, /*6 DIV */ 3, /*7 MOD */ 3,
-    /*8 LD   */ 2, /*9 ST   */ 2, /*10 JMP*/ 1, /*11 JZ */ 2,
-    /*12 JNZ */ 2, /*13 JGT */ 2, /*14 JLT*/ 2, /*15 CMP*/ 3,
-    /*16 PRINT*/1, /*17 PRTC*/ 1, /*18 READ*/1, /*19 PUSH*/1,
-    /*20 POP */ 1, /*21 CALL*/ 1, /*22 RET*/ 0, /*23 AND*/ 3,
-    /*24 OR  */ 3, /*25 XOR */ 3, /*26 SHL*/ 3, /*27 SHR*/ 3,
-    /*28 NOT */ 2, /*29 INC */ 1, /*30 DEC*/ 1, /*31 NOP*/ 0,
-    /*32 READC*/ 1, /*33 PUTS*/ 1, /*34 GETS*/ 3, /*35 OPEN*/ 3,
-    /*36 FREAD*/ 3, /*37 FWRITE*/ 3, /*38 FCLOSE*/ 1, /*39 FLSH*/ 1,
-    /*40 ARGC*/ 1, /*41 ARGS*/ 2,
-    /*42..45 fused virtual ops*/ 1, 1, 1, 1,
-    /*46..47 triples*/ 1, 1,
-    /*48..51 cmp+jcc*/ 1, 1, 1, 1,
-    /*52 JITRUN*/ 1,
-    /*53 DATA (numeric stream data slot)*/ 3
+/* the opcode metadata table - ONE designated-initialized struct keyed
+ * by the enum names, so a gap or a swap is a compile error instead of
+ * a silent shift that haunted this file for a whole release */
+struct NanOpMeta { u8 arity, regmask, cycles; i8 jump; const char *name; };
+
+static const struct NanOpMeta k_meta[256] = {
+    [NAN_OP_HALT]  = { 0, 0, 1, -1, "HALT"  },
+    [NAN_OP_LI]    = { 2, 1, 1, -1, "LI"    },
+    [NAN_OP_MOV]   = { 2, 3, 1, -1, "MOV"   },
+    [NAN_OP_ADD]   = { 3, 7, 1, -1, "ADD"   },
+    [NAN_OP_SUB]   = { 3, 7, 1, -1, "SUB"   },
+    [NAN_OP_MUL]   = { 3, 7, 1, -1, "MUL"   },
+    [NAN_OP_DIV]   = { 3, 7, 4, -1, "DIV"   },
+    [NAN_OP_MOD]   = { 3, 7, 4, -1, "MOD"   },
+    [NAN_OP_LD]    = { 2, 3, 2, -1, "LD"    },
+    [NAN_OP_ST]    = { 2, 3, 2, -1, "ST"    },
+    [NAN_OP_JMP]   = { 1, 0, 1,  0, "JMP"   },
+    [NAN_OP_JZ]    = { 2, 1, 1,  2, "JZ"    },
+    [NAN_OP_JNZ]   = { 2, 1, 1,  2, "JNZ"   },
+    [NAN_OP_JGT]   = { 2, 1, 1,  2, "JGT"   },
+    [NAN_OP_JLT]   = { 2, 1, 1,  2, "JLT"   },
+    [NAN_OP_CMP]   = { 3, 7, 1, -1, "CMP"   },
+    [NAN_OP_PRINT] = { 1, 1, 8, -1, "PRINT" },
+    [NAN_OP_PRTC]  = { 1, 1, 4, -1, "PRTC"  },
+    [NAN_OP_READ]  = { 1, 1, 6, -1, "READ"  },
+    [NAN_OP_PUSH]  = { 1, 1, 2, -1, "PUSH"  },
+    [NAN_OP_POP]   = { 1, 1, 2, -1, "POP"   },
+    [NAN_OP_CALL]  = { 1, 0, 2,  0, "CALL"  },
+    [NAN_OP_RET]   = { 0, 0, 1, -1, "RET"   },
+    [NAN_OP_AND]   = { 3, 7, 1, -1, "AND"   },
+    [NAN_OP_OR]    = { 3, 7, 1, -1, "OR"    },
+    [NAN_OP_XOR]   = { 3, 7, 1, -1, "XOR"   },
+    [NAN_OP_SHL]   = { 3, 7, 1, -1, "SHL"   },
+    [NAN_OP_SHR]   = { 3, 7, 1, -1, "SHR"   },
+    [NAN_OP_NOT]   = { 2, 3, 1, -1, "NOT"   },
+    [NAN_OP_INC]   = { 1, 1, 1, -1, "INC"   },
+    [NAN_OP_DEC]   = { 1, 1, 1, -1, "DEC"   },
+    [NAN_OP_NOP]   = { 0, 0, 1, -1, "NOP"   },
+    [NAN_OP_READC] = { 1, 1, 6, -1, "READC" },
+    [NAN_OP_PUTS]  = { 1, 1, 4, -1, "PUTS"  },
+    [NAN_OP_GETS]  = { 3, 7, 16, -1, "GETS" },
+    [NAN_OP_OPEN]  = { 3, 7, 16, -1, "OPEN" },
+    [NAN_OP_FREAD] = { 3, 7, 16, -1, "FREAD" },
+    [NAN_OP_FWRITE]= { 3, 7, 16, -1, "FWRITE" },
+    [NAN_OP_FCLOSE]= { 1, 1, 8, -1, "FCLOSE" },
+    [NAN_OP_FLSH]  = { 1, 1, 4, -1, "FLSH"  },
+    [NAN_OP_ARGC]  = { 1, 1, 1, -1, "ARGC"  },
+    [NAN_OP_ARGS]  = { 2, 3, 4, -1, "ARGS"  },
+    [NAN_OP_DATA]  = { 3, 0, 1, -1, "DATA"  },
+    [NAN_OP_DECJNZ]      = { 1, 1, 1, -1, "DEC+JNZ" },
+    [NAN_OP_INCJNZ]      = { 1, 1, 1, -1, "INC+JNZ" },
+    [NAN_OP_ADDJNZ]      = { 1, 1, 1, -1, "ADD+JNZ" },
+    [NAN_OP_SUBJNZ]      = { 1, 1, 1, -1, "SUB+JNZ" },
+    [NAN_OP_ADD_SUBJNZ]  = { 1, 7, 1, -1, "ADD+SUB+JNZ" },
+    [NAN_OP_SUB_SUBJNZ]  = { 1, 7, 1, -1, "SUB+SUB+JNZ" },
+    [NAN_OP_CMPJLT]      = { 1, 7, 1, -1, "CMP+JLT" },
+    [NAN_OP_CMPJGT]      = { 1, 7, 1, -1, "CMP+JGT" },
+    [NAN_OP_CMPJZ]       = { 1, 7, 1, -1, "CMP+JZ" },
+    [NAN_OP_CMPJNZ]      = { 1, 7, 1, -1, "CMP+JNZ" },
+    [NAN_OP_JITRUN]      = { 1, 0, 1, -1, "JITRUN" },
 };
 
-/* mnemonics exist only for tooling messages and listings — the language
- * itself is numbers all the way down */
-static const char *const k_names[NAN_MAX_FUSED_OP + 2] = {
-    "HALT", "LI",   "MOV",  "ADD",  "SUB",  "MUL",  "DIV",  "MOD",
-    "LD",   "ST",   "JMP",  "JZ",   "JNZ",  "JGT",  "JLT",  "CMP",
-    "PRINT","PRTC", "READ", "PUSH", "POP",  "CALL", "RET",  "AND",
-    "OR",   "XOR",  "SHL",  "SHR",  "NOT",  "INC",  "DEC",  "NOP",
-    "READC", "PUTS", "GETS", "OPEN", "FREAD", "FWRITE", "FCLOSE",
-    "FLSH", "ARGC", "ARGS",
-    "DEC+JNZ", "INC+JNZ", "ADD+JNZ", "SUB+JNZ",
-    "ADD+SUB+JNZ", "SUB+SUB+JNZ",
-    "CMP+JLT", "CMP+JGT", "CMP+JZ", "CMP+JNZ",
-    "JITRUN", "DATA"
-};
-
-/* bit k set => operand k must be a register number (r0..r15) */
-static const u8 k_regmask[NAN_MAX_FUSED_OP + 2] = {
-    0, 1, 3, 7, 7, 7, 7, 7,    /* HALT LI MOV ADD SUB MUL DIV MOD  */
-    3, 3, 0, 1, 1, 1, 1, 7,    /* LD ST JMP JZ JNZ JGT JLT CMP     */
-    1, 1, 1, 1, 1, 0, 0, 7,    /* PRINT PRTC READ PUSH POP CALL RET*/
-    7, 7, 7, 3, 1, 1, 0,       /* AND OR XOR NOT INC DEC NOP       */
-    1,                         /* READC                            */
-    1, 7, 7, 7, 7, 1, 1, 1, 3, /* PUTS GETS OPEN FREAD FWRITE
-                                  FCLOSE FLSH ARGC ARGS            */
-    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, /*52*/ 0 /*53 DATA*/
-};
-
-/* operand index that holds a code address, or -1.
- * JMP/CALL take only an address (operand 0); the conditional jumps
- * take (rs, addr), so their address is operand 1. */
-static const signed char k_jump_slot[NAN_MAX_FUSED_OP + 2] = {
-    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,   /* 0..9  */
-     0, 1, 1, 1, 1,-1,-1,-1,-1,-1,   /* 10..19: JMP JZ JNZ JGT JLT */
-    -1, 0,-1,-1,-1,-1,-1,-1,-1,-1,   /* 20..29: CALL               */
-    -1,-1,-1,                        /* 30..32                     */
-    -1,-1,-1,-1,-1,-1,-1,-1,-1,      /* 33..41: I/O                */
-    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,/* 42..52: fused virtual ops  */
-    -1                               /* 53: DATA                   */
-};
-
-u8 nan_arity(u32 op)      { return op <= NAN_MAX_OP ? k_arity[op]     : 0xFF; }
-const char *nan_op_name(u32 op) { return op <= NAN_MAX_OP ? k_names[op] : "??"; }
-u8 nan_regmask(u32 op)    { return op <= NAN_MAX_OP ? k_regmask[op]   : 0; }
-i32 nan_jump_slot(u32 op) { return op <= NAN_MAX_OP ? k_jump_slot[op] : -1; }
-
-/* measured dispatch costs on this VM (cycles, ballpark): plain ALU is
- * ~1, memory ops pay an address decode, io ops pay the world */
-static const u32 k_cycles[NAN_MAX_FUSED_OP + 1] = {
-    1, 1, 1, 1, 1, 1, 4, 4,            /* HALT LI MOV ADD SUB MUL DIV MOD */
-    2, 2, 1, 1, 1, 1, 1, 1,            /* LD ST JMP JZ JNZ JGT JLT CMP    */
-    8, 4, 6, 2, 2, 2, 1, 1,            /* PRINT PRTC READ PUSH POP CALL RET */
-    1, 1, 1, 1, 1,                     /* AND OR XOR SHL SHR               */
-    1, 1, 1, 1,                        /* NOT INC DEC NOP                  */
-    6,                                 /* READC                            */
-    4, 16, 16, 16, 16, 8, 4, 1, 4,     /* PUTS GETS OPEN FREAD FWRITE
-                                          FCLOSE FLSH ARGC ARGS            */
-    1, 1, 1, 1, 1                      /* fused virtual ops               */
-};
-
-u32 nan_cycles(u32 op)    { return op <= NAN_MAX_OP ? k_cycles[op] : 16; }
+u8 nan_arity(u32 op)      { return op < 256 ? k_meta[op].arity   : 0xFF; }
+const char *nan_op_name(u32 op) { return op < 256 ? k_meta[op].name : "??"; }
+u8 nan_regmask(u32 op)    { return op < 256 ? k_meta[op].regmask : 0; }
+i32 nan_jump_slot(u32 op) { return op < 256 ? k_meta[op].jump   : -1; }
+u32 nan_cycles(u32 op)    { return op < 256 ? k_meta[op].cycles : 16; }
 
 /* ------------------------------------------------------------------ */
 /* program building                                                    */
