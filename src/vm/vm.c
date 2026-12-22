@@ -21,6 +21,7 @@
 #include "vm.h"
 #include "jit.h"
 #include "uring.h"
+#include "version.h"
 #include <stdlib.h>
 #include "util.h"
 
@@ -78,6 +79,7 @@ static u64 vm_rand(void)
  * last result (+7). cmd register (+6): 1 = submit async write, 2 =
  * wait for all completions, 0 = query availability */
 static u64 uio_handle, uio_addr, uio_len, uio_res;
+static int g_jit_on;   /* exposed to programs via the caps device */
 
 static u64 mmio_read(u64 off, const u64 *mem)
 {
@@ -90,6 +92,8 @@ static u64 mmio_read(u64 off, const u64 *mem)
     case 2:  return vm_rand();
     case 6:  return (u64)uring_pending();
     case 7:  return uio_res;
+    case 8:  return NAN_VERSION_WORD;   /* vm version: major<<16|minor<<8|patch */
+    case 9:  return (u64)((g_jit_on ? 1 : 0) | (uring_available() ? 2 : 0));
     default: return 0;
     }
     (void)mem;
@@ -277,6 +281,7 @@ int nan_vm_run(const NanProgram *p, const NanVmConfig *cfg, NanVmStats *stats)
     fh_init();
     uring_init();
     const int jit_on = cfg->jit && !fuel && !trace;
+    g_jit_on = jit_on;                    /* visible to the caps device */
     u32 *hot = jit_on ? calloc(n + 1, sizeof(u32)) : NULL;
 
     /* decoded-instruction cache + prebound dispatch targets: the fast

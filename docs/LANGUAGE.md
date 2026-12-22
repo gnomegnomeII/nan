@@ -61,7 +61,13 @@ M-131088..       data stack (grows down, PUSH/POP)
 | 5      | uring len    | length in words              | — |
 | 6      | uring cmd    | 1 = submit async write, 2 = wait all, 0 = query | pending count |
 | 7      | uring result | —                            | last result (completions, or −1) |
-| 8..15  | reserved| ignored                     | 0                      |
+| 8      | version | ignored                     | vm version: major<<16 \| minor<<8 \| patch |
+| 9      | caps    | ignored                     | bit0 = JIT on, bit1 = io_uring available |
+| 10..15 | reserved| ignored                     | 0                      |
+
+A program can introspect the machine: `LD` from +8 returns the VM
+version as one packed number (1.3.0 reads as 66304), and +9 reports
+which accelerator features the VM was started with.
 
 The uring device talks to the kernel's **io_uring** (raw syscalls, our
 own minimal ring implementation — no liburing). An async write is:

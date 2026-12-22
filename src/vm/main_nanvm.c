@@ -12,6 +12,7 @@
 #include "parser.h"
 #include "vm.h"
 #include "util.h"
+#include "version.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,8 +53,18 @@ static u64 parse_num(const char *s)
     return (u64)v;
 }
 
+static int version_flag(const char *s)
+{
+    return strcmp(s, "--version") == 0 || strcmp(s, "-V") == 0;
+}
+
 int main(int argc, char **argv)
 {
+    for (int i = 1; i < argc; i++)
+        if (version_flag(argv[i])) {
+            printf("nanvm %s (%s)\n", NAN_VERSION, NAN_REPO);
+            return 0;
+        }
     const char *path = NULL;
     int path_idx = 0;
     NanVmConfig cfg;

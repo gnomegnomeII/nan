@@ -131,4 +131,23 @@ clean:
 	rm -rf $(BUILDDIR) $(BINDIR) examples/*/*.nasm examples/*/*.nanb \
 	       pascal/*.nan pascal/*.nanb
 
-.PHONY: all test light pascal clean
+# ---- update: pull the latest NaN from github, rebuild, verify ----
+# the toolchain updates itself the same way it was born: git, cc, pray
+update:
+	@echo "── NaN update ──"
+	@git fetch origin 2>/dev/null || { echo "no network or no origin — are you even online?"; exit 1; }
+	@n=$$(git rev-list --count HEAD..origin/main); \
+	if [ "$$n" = "0" ]; then \
+	    echo "already up to date ($$(git log --oneline -1 | head -c 60))"; \
+	else \
+	    echo "pulling $$n new commit(s)..."; \
+	    git pull --ff-only origin main; \
+	    $(MAKE) -s clean; \
+	    $(MAKE) -s all pascal; \
+	    ./run_examples.sh >/dev/null 2>&1 && echo "update complete — rebuilt, tested, ready" \
+	        || echo "update assembled but the examples are pissed, check above"; \
+	fi
+
+.PHONY: all test light pascal update clean
+
+# remove the old duplicate phony line if any

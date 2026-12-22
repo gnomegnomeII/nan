@@ -8,6 +8,7 @@
 #include "lexer.h"
 #include "parser.h"
 #include "util.h"
+#include "version.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,8 +40,18 @@ static char *default_out(const char *in)
     return o;
 }
 
+static int version_flag(const char *s)
+{
+    return strcmp(s, "--version") == 0 || strcmp(s, "-V") == 0;
+}
+
 int main(int argc, char **argv)
 {
+    for (int i = 1; i < argc; i++)
+        if (version_flag(argv[i])) {
+            printf("nanac %s (%s)\n", NAN_VERSION, NAN_REPO);
+            return 0;
+        }
     const char *in = NULL;
     const char *out = NULL;
     int optimize = 1;

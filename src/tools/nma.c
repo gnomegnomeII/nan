@@ -21,6 +21,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../common/version.h"
+
 static void die(const char *fmt, ...)
 {
     va_list ap;
@@ -156,6 +158,11 @@ static const int k_arity[42] = {
 
 int main(int argc, char **argv)
 {
+    for (int i = 1; i < argc; i++)
+        if (strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-V") == 0) {
+            printf("nma %s (%s)\n", NAN_VERSION, NAN_REPO);
+            return 0;
+        }
     const char *in = NULL, *out = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-o") == 0) {

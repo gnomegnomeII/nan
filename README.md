@@ -118,6 +118,16 @@ io_uring (android!), the VM probes first and degrades to −1 results
 instead of dying. See `examples/hardware/uring.nan` and
 `docs/LANGUAGE.md`.
 
+## Updating
+
+The toolchain knows its own version (`nanvm --version`) and NaN
+programs can read it through the MMIO device block. Pull the latest
+NaN, rebuild and re-verify with one command:
+
+```sh
+make update
+```
+
 ## Encrypted bytecode
 
 `.nanb` files are not readable — unlike the assembly, a hexdump shows
