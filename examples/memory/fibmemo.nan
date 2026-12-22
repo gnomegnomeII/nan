@@ -1,0 +1,27 @@
+# fibmemo.nan - fibonacci with a memo table in memory at word 3000:
+# fib[i] = mem[3000+i]. computes fib(0..15) bottom up, prints fib(15)
+# = 610. memoization, the fancy word for "write shit down"
+
+1 6 2        # 0: r6 = 2 (const)
+1 0 1        # 1: r0 = 1 (const)
+1 7 14       # 2: r7 = 14 iterations
+1 1 3000     # 3: r1 = base = 3000
+1 2 0        # 4: r2 = 0
+9 1 2        # 5: mem[base] = 0     (fib[0])
+1 2 1        # 6: r2 = 1
+29 1         # 7: base++
+9 1 2        # 8: mem[base] = 1     (fib[1])
+29 1         # 9: base++            <-- loop target
+4 3 1 6      # 10: r3 = base - 2
+8 4 3        # 11: r4 = mem[r3]     (fib[i-2])
+4 5 1 0      # 12: r5 = base - 1    (fib[i-1] is one below, the dumb
+8 5 5        # 13: r5 = mem[r5]      early version read the zero slot)
+3 2 5 4      # 14: r2 = r5 + r4
+9 1 2        # 14: mem[base] = r2
+29 1         # 15: base++
+4 7 7 0      # 16: r7 -= 1
+12 7 10      # 17: JNZ r7 -> 10 (loop body, not the INC)
+4 3 1 0      # 18: r3 = base - 1    (fib[15] addr)
+8 2 3        # 19: r2 = mem[r3]
+16 2         # 20: print fib(15)
+0            # 21: halt

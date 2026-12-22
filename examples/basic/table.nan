@@ -1,0 +1,17 @@
+# table.nan - the 10x10 multiplication table, 100 printed lines.
+# nested loops in pure numbers. yes it spams the terminal, thats the
+# fucking point, tables are loud
+
+1 0 1        # 0: r0 = 1 (row)          <-- outer target
+1 1 1        # 1: r1 = 1 (col)          <-- inner target
+5 2 0 1      # 2: r2 = row * col
+16 2         # 3: print it
+29 1         # 4: col++
+1 3 11       # 5: r3 = 11
+15 4 1 3     # 6: r4 = cmp(col, 11)
+14 4 2       # 7: col < 11? goto 2
+29 0         # 8: row++
+1 3 11       # 9: r3 = 11
+15 4 0 3     # 10: r4 = cmp(row, 11)
+14 4 1       # 11: row < 11? goto 1
+0            # 12: halt

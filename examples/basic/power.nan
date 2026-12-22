@@ -1,0 +1,15 @@
+# power.nan - read base and exponent, print base^exp by repeated
+# multiplication. 0^0 = 1 because mathematicians are weird like that
+
+18 0         # 0: r0 = base
+18 1         # 1: r1 = exp
+1 2 1        # 2: r2 = 1          (result)
+1 3 1        # 3: r3 = 1          <-- loop target
+15 4 1 3     # 4: r4 = cmp(exp, 1)
+13 4 7       # 5: exp > 1? goto 7
+10 10        # 6: done -> 10
+5 2 2 0      # 7: r2 = r2 * base
+4 1 1 3      # 8: exp -= 1
+10 3         # 9: goto 3
+16 2         # 10: print r2
+0            # 11: halt

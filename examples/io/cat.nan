@@ -1,0 +1,8 @@
+# cat.nan - the worlds shittiest cat: reads chars until EOF, echoes
+# them back. 5 instructions. busybox cat could never
+
+32 0         # 0: r0 = readc      <-- loop target
+14 0 4       # 1: EOF? goto 4
+17 0         # 2: print the char
+10 0         # 3: loop
+0            # 4: halt

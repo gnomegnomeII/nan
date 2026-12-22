@@ -1,0 +1,10 @@
+# jumpopt.nan - exercises the compiler optimizer's jump-target
+# remapping. instr 1 (mov r0,r0, a no-op) gets removed by nanac, and
+# the jump at 2 must get retargeted or the whole thing goes to shit.
+# optimized or not, it prints 0. dont ask why, trust the process
+
+1 0 0       # 0: r0 = 0
+2 0 0       # 1: r0 = r0         (no-op; the optimizer kills it)
+12 0 1      # 2: if r0 != 0 goto 1
+16 0        # 3: print r0
+0           # 4: halt

@@ -1,0 +1,15 @@
+# mmio.nan - talk to the hardware DIRECTLY. the console device is
+# memory mapped at word mem_words-16 (1048560 with the default 1M
+# words). storing a word there sends its low byte to stdout - no
+# PRINT/PRTC opcodes used, just plain LD/ST like a real machine.
+#
+# device map: +0 console, +1 clock, +2 rng (see docs/LANGUAGE.md)
+
+1 1 1048560   # 0: r1 = console device address
+1 0 72        # 1: 'H'
+9 1 0         # 2: store -> the device eats the byte
+1 0 73        # 3: 'i'
+9 1 0         # 4
+1 0 10        # 5: newline
+9 1 0         # 6
+0             # 7: halt

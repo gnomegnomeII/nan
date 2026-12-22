@@ -1,0 +1,38 @@
+# filedemo.nan - read a line from stdin, save it to a file, read it
+# back and print it. proves the file ops actualy work. took like 6
+# bugs to get here, dont ask
+#
+# run: echo "hi from nan" | nanvm filedemo.nanb /tmp/nan-test.txt
+#
+# handles: 0 stdin, 1 stdout, 2 stderr, open() gives you 3+
+# open modes are numbers: 0 read, 1 write, 2 append
+
+40 0         # 0: argc -> r0
+1 2 1        # 1: need atleast 1 arg (the file path)
+15 1 0 2     # 2: r1 = cmp(argc, 1)
+14 1 21      # 3: no arg? quit (21)
+1 5 1000     # 4: r5 = 1000, where the text goes (way past the code!
+1 6 900      # 5: max 900 chars    code ends at word 116, dont overlap it
+34 0 5 6     # 6: gets - read line from stdin, r0 = len
+1 5 1100     # 7: r5 = 1100, path buffer
+1 0 0        # 8: arg index 0
+41 0 5       # 9: args - copy argv[0] (the path) into mem[1100]
+1 6 1        # 10: mode 1 = write
+35 3 5 6     # 11: open r3 = handle (or -1 if it blows up)
+13 3 14      # 12: opened ok? goto 14
+0            # 13: nah, halt
+1 4 1000     # 14: r4 = 1000, src addr reg
+37 0 4 3     # 15: fwrite r0 chars from mem[1000] to the file
+38 3         # 16: close it
+1 6 0        # 17: mode 0 = read
+35 3 5 6     # 18: open the file again
+13 3 22      # 19: ok? goto 22
+0            # 20: nah
+0            # 21: quit target (no args)
+1 0 900      # 22: max read
+1 4 1200     # 23: r4 = 1200, read buffer
+36 0 4 3     # 24: fread - r0 = how much we got
+38 3         # 25: close
+1 5 1200     # 26: r5 = 1200
+33 5         # 27: puts - print whats in the file now
+0            # 28: halt

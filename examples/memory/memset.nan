@@ -1,0 +1,19 @@
+# memset.nan - fill 100 words at 2000 with 77, then spot-check three
+# of them. the memory version of painting a fucking fence
+
+1 3 1        # 0: r3 = 1
+1 0 2000     # 1: r0 = addr = 2000
+1 1 100      # 2: r1 = count = 100
+1 2 77       # 3: r2 = value = 77   <-- fill loop target
+9 0 2        # 4: mem[addr] = value
+29 0         # 5: addr++
+4 1 1 3      # 6: count -= 1
+12 1 3       # 7: JNZ count -> 3
+1 0 2000     # 8: addr = 2000 again (verify pass)
+1 1 3        # 9: r1 = 3 spots to print
+8 2 0        # 10: r2 = mem[addr]   <-- print loop target
+16 2         # 11: print it
+29 0         # 12: addr++
+4 1 1 3      # 13: r1 -= 1
+12 1 10      # 14: JNZ r1 -> 10
+0            # 15: halt

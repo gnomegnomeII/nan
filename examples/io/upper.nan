@@ -1,0 +1,18 @@
+# upper.nan - SHOUTS AT YOU: reads stdin, prints it in uppercase.
+# lowercase a-z is 97-122, subtract 32 and pray. other chars pass
+# through untouched. (first draft used an immediate in SUB and the
+# parser told me to go to hell - r32 isnt a thing, fair enough)
+
+32 0         # 0: c = readc        <-- loop target
+14 0 12      # 1: EOF (-1)? goto 12
+1 1 97       # 2: r1 = 'a'
+15 2 0 1     # 3: r2 = cmp(c, 'a')
+14 2 10      # 4: c < 'a' -> print as-is
+1 1 122      # 5: r1 = 'z'
+15 2 0 1     # 6: r2 = cmp(c, 'z')
+13 2 10      # 7: c > 'z' -> print as-is
+1 1 32       # 8: r1 = 32
+4 0 0 1      # 9: c -= 32          (SHOUT)
+17 0         # 10: print it
+10 0         # 11: loop
+0            # 12: halt

@@ -1,0 +1,20 @@
+# io.nan - echo all the cmdline args, one per line
+# run: nanvm io.nanb hello world foo
+#
+# gotcha: ARGS (41) overwrites its index reg with the string length,
+# so the loop counter lives in r3 and we pass a copy (r5) to ARGS.
+# spent a whole damn evening finding that one, ur welcome
+
+1 3 0        # 0: r3 = 0, arg index
+1 4 100      # 1: r4 = 100, scrach buffer for strings
+40 0         # 2: argc -> r0          <-- loop starts here
+15 1 3 0     # 3: r1 = cmp(r3, r0), -1 = still have args
+14 1 6       # 4: args left? goto 6
+0            # 5: nope, halt (exit code = r0 & 255 btw)
+2 5 3        # 6: r5 = r3, copy the index coz ARGS eats it
+41 5 4       # 7: copy arg into mem[100], r5 = its len now
+33 4         # 8: puts it
+1 1 10       # 9: newline char
+17 1         # 10: print it
+29 3         # 11: next arg
+10 2         # 12: loop back to 2

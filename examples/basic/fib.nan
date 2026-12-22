@@ -1,0 +1,14 @@
+# fib.nan - first 10 fibonacci numbers. addresses are just instruction
+# numbers, the loop lives at instr 3 and the jump at 8 points the fuck
+# back at it. no labels, you count the bastards yourself. good luck lol
+
+1 4 10      # 0: r4 = 10, loop counter
+1 0 0       # 1: r0 = 0, a
+1 1 1       # 2: r1 = 1, b
+3 3 0 1     # 3: r3 = a + b     <-- loop target
+2 0 1       # 4: a = b
+2 1 3       # 5: b = t
+16 0        # 6: print the damn thing
+30 4        # 7: r4 = r4 - 1
+12 4 3      # 8: still counting? goto 3
+0           # 9: bye

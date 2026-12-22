@@ -1,0 +1,14 @@
+# build outputs
+build/
+bin/
+
+# regenerable artifacts
+examples/*/*.nasm
+examples/*/*.nanb
+pascal/*.nasm
+pascal/*.nan
+pascal/*.nanb
+
+# profiler garbage
+*.profraw
+*.profdata

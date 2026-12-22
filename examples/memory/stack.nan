@@ -1,0 +1,24 @@
+# stack.nan - a goddamn stack implemented BY HAND in memory: sp in
+# r5, base at word 5000, grows up. push 3 values, pop em back
+# reversed. thats the whole magic trick
+
+1 5 5000     # 0: r5 = 5000   (sp)
+1 0 11       # 1: r0 = 11
+9 5 0        # 2: mem[sp] = r0
+29 5         # 3: sp++
+1 0 22       # 4: r0 = 22
+9 5 0        # 5: mem[sp] = r0
+29 5         # 6: sp++
+1 0 33       # 7: r0 = 33
+9 5 0        # 8: mem[sp] = r0
+29 5         # 9: sp++        (sp = 5003)
+30 5         # 10: sp--       (pop)
+8 0 5        # 11: r0 = mem[sp]
+16 0         # 12: print 33
+30 5         # 13: sp--
+8 0 5        # 14: r0 = mem[sp]
+16 0         # 15: print 22
+30 5         # 16: sp--
+8 0 5        # 17: r0 = mem[sp]
+16 0         # 18: print 11
+0            # 19: halt

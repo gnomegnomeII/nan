@@ -1,0 +1,14 @@
+# func.nan - functions with CALL (21) / RET (22) and the data stack.
+# doubles 21 via a function and prints 42. the answer to everything,
+# obviously
+
+1 1 21      # 0: r1 = 21
+19 1        # 1: push r1         (pass the arg on the data stack)
+21 5        # 2: call instr 5
+16 1        # 3: print r1
+0           # 4: halt
+20 2        # 5: r2 = pop        <- the function
+2 1 2       # 6: r1 = r2
+1 2 1       # 7: r2 = 1
+26 1 1 2    # 8: r1 = r1 << r2   (double the bastard)
+22          # 9: ret

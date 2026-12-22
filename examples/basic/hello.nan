@@ -1,0 +1,27 @@
+# hello.nan - say hi. no strings in this fucking lang so we print
+# char codes one by one like its 1970. tedius as shit but it works
+1 0 72      # r0 = 72, thats 'H'
+17 0
+1 0 101     # 'e'
+17 0
+1 0 108     # 'l' (and fucking again..)
+17 0
+1 0 108
+17 0
+1 0 111     # 'o'
+17 0
+1 0 44      # comma
+17 0
+1 0 32      # space
+17 0
+1 0 78      # 'N'
+17 0
+1 0 97      # 'a'
+17 0
+1 0 78      # 'N' again
+17 0
+1 0 33      # !! finally
+17 0
+1 0 10      # and a goddamn newline
+17 0
+0           # done, piss off

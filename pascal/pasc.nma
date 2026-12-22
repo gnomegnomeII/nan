@@ -1,0 +1,1042 @@
+; ============================================================================
+; pasc.nma - a pascal compiler. WRITTEN IN NaN. yes, actualy.
+;
+; `nma` assembles this into pasc.nan — a pure-number NaN program — which
+; nanasm turns into bytecode and nanvm runs:
+;
+;   nanvm pasc.nanb < program.pas > compiled.nan    (numbers out)
+;   nanasm compiled.nan -o compiled.nanb
+;   nanvm  compiled.nanb
+;
+; Compiles a Pascal subset: program/var/integer, begin..end, :=,
+; if-then-else, while-do, writeln(expr), readln(var), + - * div mod,
+; parentheses, unary minus, comparisons < <= > >= = <>.
+;
+; Compiled code uses the VM data stack for expressions; variables a..z
+; live at memory words 1000..1025.
+;
+; Compiler registers:
+;   r15 si source index    r14 ci code word index    r13 TOK  r12 VAL
+;   r11 c  current char    r10 fi fixup index        r0..r8 scratch
+; ============================================================================
+SRC  = 20000
+CB   = 300000
+KT   = 40000
+ART  = 41000
+FIX  = 70000
+VARS = 72000
+VBASE = 1000
+
+main:
+  .load KT, 102769827460 1 116519 2 93616297 3 100571 4 3357 5 3558941 6 3116345 7 113101617 8 3211 9 99473 10 108290 11 113399775 12 108977187233 13 3359988120 14 96447332670 15
+  ; operand-count table for the output phase (indexed by opcode)
+  .load ART, 0 2 2 3 3 3 3 3 2 2 1 2 2 2 2 3 1 1 1 1 1 1 0 3 3 3 3 3 2 1 1 0 1 1 3 3 3 3 1 1 1 2
+
+  1 1 20000          ; LI r1, SRC
+load_loop:
+  32 0               ; READC r0
+  1 2 65             ; LI r2, 'A'
+  15 3 0 2           ; CMP r3, r0, r2
+  14 3 norm_skip     ; below 'A' -> keep
+  1 2 90             ; LI r2, 'Z'
+  15 3 0 2           ; CMP r3, r0, r2
+  13 3 norm_skip     ; above 'Z' -> keep
+  1 2 32             ; LI r2, 32
+  3 0 0 2            ; ADD r0, r0, 32          ; to lowercase
+norm_skip:
+  9 1 0              ; ST r1, r0               ; SRC[i] = char
+  14 0 load_done     ; -1 sentinel -> done
+  29 1               ; INC r1
+  10 load_loop
+load_done:
+  1 15 20000         ; LI r15, SRC
+  21 getch           ; r11 = first char
+  21 lex             ; prime the token stream
+
+; ---- program name ; vars... begin ... end. ----
+  1 1 1              ; K_PROGRAM
+  21 expect_kw
+  1 0 2              ; T_VAR (single letter)
+  15 1 13 0
+  12 1 name_id
+  10 name_ok
+name_id:             ; or a multi-char identifier (T_ID)
+  1 0 5
+  15 1 13 0
+  12 1 err
+name_ok:
+  21 lex             ; past the program name
+  1 1 59             ; ';'
+  21 expect_sym
+
+vars_loop:
+  1 0 3              ; T_KW
+  15 1 13 0
+  12 1 begin_next
+  1 0 2              ; K_VAR
+  15 1 12 0
+  12 1 begin_next
+  21 var_decl
+  10 vars_loop
+
+begin_next:
+  1 1 3              ; K_BEGIN
+  21 expect_kw
+  21 block
+  1 1 46             ; '.'
+  21 expect_sym
+  1 0 0
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; emit HALT
+  21 output
+  1 0 0
+  0                  ; HALT, exit 0
+
+err:
+  1 0 63             ; '?'
+  17 0
+  17 0
+  17 0
+  1 0 10
+  17 0
+  16 13              ; PRINT TOK
+  16 12              ; PRINT VAL
+  1 0 1
+  0                  ; HALT, exit 1
+
+getch:
+  8 11 15            ; LD r11 = SRC[si]
+  29 15              ; INC si
+  14 11 gstick
+  22
+gstick:
+  1 11 -1
+  30 15              ; stay on the sentinel
+  22
+
+; ============================================================================
+; lex: scan one token.  entry: r11 = current unconsumed char.
+; exit: TOK/VAL set, r11 = next unconsumed char.
+; ============================================================================
+lex:
+lx_loop:
+  14 11 lx_eof       ; r11 < 0 -> EOF
+  1 0 32
+  15 1 11 0
+  12 1 lx_notsp      ; != ' '
+  10 lx_adv
+lx_notsp:
+  1 0 10
+  15 1 11 0
+  12 1 lx_notnl
+  10 lx_adv
+lx_notnl:
+  1 0 13
+  15 1 11 0
+  12 1 lx_notcr
+  10 lx_adv
+lx_notcr:
+  1 0 9
+  15 1 11 0
+  12 1 lx_nottab
+  10 lx_adv
+lx_nottab:
+  1 0 123            ; '{'
+  15 1 11 0
+  12 1 lx_notcmt1
+  10 lx_cmt1
+lx_notcmt1:
+  1 0 40             ; '('
+  15 1 11 0
+  12 1 lx_notsym
+  10 lx_paren
+lx_notsym:
+  1 0 48
+  15 1 11 0
+  14 1 lx_notdig     ; < '0'
+  1 0 57
+  15 1 11 0
+  13 1 lx_notdig     ; > '9'
+  10 lex_num
+lx_notdig:
+  1 0 97
+  15 1 11 0
+  14 1 lx_notlet
+  1 0 122
+  15 1 11 0
+  13 1 lx_notlet
+  10 lex_ident
+lx_notlet:
+  10 lex_sym
+lx_adv:
+  21 getch
+  10 lx_loop
+lx_eof:
+  1 13 0             ; TOK = T_EOF
+  22
+
+lx_cmt1:             ; '{' ... '}'
+  21 getch
+lc1_loop:
+  14 11 err          ; unterminated comment
+  1 0 125            ; '}'
+  15 1 11 0
+  12 1 lc1_more
+  10 lc1_end
+lc1_more:
+  21 getch
+  10 lc1_loop
+lc1_end:
+  21 getch
+  10 lx_loop
+
+lx_paren:            ; r11 = '('; peek for '*'
+  8 9 15             ; r9 = next char
+  1 0 42
+  15 1 9 0
+  12 1 lx_ptok
+  10 lx_cmt2
+lx_ptok:             ; plain '(' token
+  1 12 40
+  1 13 4
+  21 getch
+  22
+lx_cmt2:             ; '(*' ... '*)'
+  21 getch           ; past '('
+  21 getch           ; past '*', r11 = first content char
+lc2_loop:
+  14 11 err
+  1 0 42             ; '*'?
+  15 1 11 0
+  12 1 lc2_adv
+  8 9 15             ; peek after '*'
+  1 0 41             ; ')'
+  15 1 9 0
+  12 1 lc2_adv
+  10 lc2_end
+lc2_adv:
+  21 getch
+  10 lc2_loop
+lc2_end:
+  21 getch           ; past '*'
+  21 getch           ; past ')'
+  10 lx_loop
+
+lex_num:             ; r11 = first digit
+  1 12 0             ; VAL = 0
+ln_loop:
+  1 0 48
+  4 1 11 0           ; r1 = c - '0'
+  1 0 10
+  15 2 1 0           ; r2 = cmp(r1, 10)
+  13 2 ln_done       ; >= 10 -> not a digit
+  1 0 0
+  15 2 1 0
+  14 2 ln_done       ; < 0 -> not a digit
+  1 3 10
+  5 12 12 3          ; VAL = VAL * 10
+  3 12 12 1          ; VAL += digit
+  21 getch
+  10 ln_loop
+ln_done:
+  1 13 1             ; TOK = T_NUM
+  22
+
+lex_ident:           ; r11 = first letter (already lowercase)
+  1 8 0              ; hash = 0
+  1 7 31
+  1 6 0              ; length
+  2 5 11             ; r5 = first char
+li_loop:
+  5 8 8 7            ; hash = hash * 31
+  3 8 8 11           ; hash += c
+  29 6
+  21 getch
+  1 0 97
+  15 1 11 0
+  14 1 li_chkdig     ; c < 'a' -> digit check
+  1 0 122
+  15 1 11 0
+  13 1 li_end        ; c > 'z' -> end of identifier
+  10 li_loop         ; a letter
+li_chkdig:
+  1 0 48
+  15 1 11 0
+  14 1 li_end        ; c < '0' (space, ';', EOF...) -> end
+  1 0 57
+  15 1 11 0
+  13 1 li_end        ; c > '9' -> end
+  10 li_loop         ; a digit
+li_end:
+  1 0 1
+  15 1 6 0           ; length == 1 ?
+  12 1 li_kw
+  1 13 2             ; TOK = T_VAR
+  2 12 5             ; VAL = the letter
+  22
+li_kw:               ; keyword hash lookup, 15 entries in KT
+  1 9 40000
+  1 6 15
+kl_loop:
+  8 0 9              ; table hash
+  15 1 0 8
+  12 1 kl_next
+  10 kl_hit
+kl_next:
+  29 9
+  29 9
+  30 6
+  12 6 kl_loop
+  1 13 5             ; TOK = T_ID (unknown multi-char identifier)
+  22
+kl_hit:
+  29 9
+  8 12 9             ; VAL = keyword id
+  1 13 3             ; TOK = T_KW
+  22
+
+lex_sym:             ; r11 = symbol char
+  1 0 58             ; ':'
+  15 1 11 0
+  12 1 sx_lt
+  10 sx_colon
+sx_lt:
+  1 0 60             ; '<'
+  15 1 11 0
+  12 1 sx_gt
+  10 sx_lt2
+sx_gt:
+  1 0 62             ; '>'
+  15 1 11 0
+  12 1 sx_single
+  10 sx_gt2
+sx_single:
+  2 12 11            ; VAL = c
+  1 13 4
+  21 getch
+  22
+sx_colon:
+  21 getch
+  1 0 61             ; '='
+  15 1 11 0
+  12 1 sx_colon_tok  ; bare ':' (type marker)
+  10 sx_assign
+sx_colon_tok:
+  1 12 58            ; VAL = ':'
+  1 13 4
+  22
+sx_assign:
+  1 12 300           ; ':='
+  1 13 4
+  21 getch
+  22
+sx_lt2:              ; r11 = '<' — consume it first
+  21 getch
+  1 0 61
+  15 1 11 0
+  12 1 sx_ne
+  10 sx_le_tok
+sx_le_tok:
+  1 12 301
+  1 13 4
+  21 getch
+  22
+sx_ne:
+  1 0 62
+  15 1 11 0
+  12 1 sx_lttok
+  10 sx_netok
+sx_lttok:            ; plain '<'
+  1 12 60
+  1 13 4
+  22
+sx_netok:
+  1 12 302           ; '<>'
+  1 13 4
+  21 getch
+  22
+sx_gt2:              ; r11 = '>' — consume it first
+  21 getch
+  1 0 61
+  15 1 11 0
+  12 1 sx_gttok
+  10 sx_getok
+sx_gttok:            ; plain '>'
+  1 12 62
+  1 13 4
+  22
+sx_getok:
+  1 12 303           ; '>='
+  1 13 4
+  21 getch
+  22
+
+; ============================================================================
+; parser
+; ============================================================================
+expect_kw:           ; r1 = required keyword id
+  1 0 3
+  15 2 13 0
+  12 2 err
+  15 2 12 1
+  12 2 err
+  21 lex
+  22
+
+expect_sym:          ; r1 = required symbol value
+  1 0 4
+  15 2 13 0
+  12 2 err
+  15 2 12 1
+  12 2 err
+  21 lex
+  22
+
+varinfo:             ; r12 = letter -> r5 = VBASE+slot; error if undeclared
+  1 0 97
+  4 5 12 0           ; slot = VAL - 'a'
+  1 3 1
+  26 3 3 5           ; bit = 1 << slot
+  1 4 72000
+  8 2 4              ; mask = VARS
+  23 4 3 2           ; bit & mask
+  11 4 err           ; undeclared -> error
+  1 0 1000           ; VBASE
+  3 5 5 0
+  22
+
+var_decl:            ; var x, y : integer ;
+  21 lex             ; past 'var'
+vd_names:
+  1 0 2
+  15 1 13 0
+  12 1 err
+  ; mark the letter as declared: VARS |= 1 << (VAL - 'a')
+  1 0 97
+  4 5 12 0           ; slot
+  1 3 1
+  26 3 3 5           ; bit = 1 << slot
+  1 4 72000
+  8 2 4
+  24 2 2 3           ; OR
+  9 4 2              ; ST VARS, mask
+  21 lex             ; past letter
+  1 0 4
+  15 1 13 0
+  12 1 err
+  1 0 44             ; ','
+  15 2 12 0
+  12 2 vd_colon
+  10 vd_comma
+vd_comma:
+  21 lex
+  10 vd_names
+vd_colon:
+  1 0 58             ; ':'
+  15 2 12 0
+  12 2 err
+  21 lex
+  1 1 15             ; K_INTEGER
+  21 expect_kw
+  1 1 59             ; ';'
+  21 expect_sym
+  22
+
+block:               ; statements until 'end' (consumes 'end')
+bl_loop:
+  1 0 3
+  15 1 13 0
+  12 1 bl_stmt
+  1 0 4              ; K_END
+  15 1 12 0
+  12 1 bl_stmt
+  21 lex
+  22
+bl_stmt:
+  21 statement
+  1 0 3              ; 'end' (keyword)?
+  15 1 13 0
+  12 1 bl_semi_chk
+  1 0 4              ; K_END
+  15 1 12 0
+  12 1 bl_semi_chk
+  21 lex             ; consume 'end'
+  22
+bl_semi_chk:         ; otherwise must be ';'
+  1 0 4
+  15 1 13 0
+  12 1 err
+  1 0 59
+  15 1 12 0
+  12 1 err
+  21 lex
+  10 bl_loop
+
+statement:
+  1 0 0
+  15 1 13 0
+  11 1 err           ; TOK == 0 -> unexpected EOF
+  1 0 3
+  15 1 13 0
+  12 1 st_var
+  1 0 3              ; K_BEGIN
+  15 1 12 0
+  12 1 st_notbegin
+  10 st_begin
+st_notbegin:
+  1 0 5              ; K_IF
+  15 1 12 0
+  12 1 st_notif
+  10 st_if
+st_notif:
+  1 0 8              ; K_WHILE
+  15 1 12 0
+  12 1 st_notwhile
+  10 st_while
+st_notwhile:
+  1 0 13             ; K_WRITELN
+  15 1 12 0
+  12 1 st_notwr
+  10 st_writeln
+st_notwr:
+  1 0 14             ; K_READLN
+  15 1 12 0
+  12 1 st_notrd
+  10 st_readln
+st_notrd:
+  10 err
+st_var:
+  1 0 2
+  15 1 13 0
+  12 1 err
+  10 st_assign
+
+st_begin:
+  21 lex
+  21 block
+  22
+
+st_assign:
+  21 varinfo         ; r5 = vaddr
+  19 5               ; PUSH vaddr (compiler stack, saved across expr)
+  21 lex
+  1 1 300            ; ':='
+  21 expect_sym
+  21 expr            ; leaves the value on the COMPILED program's stack
+  20 5               ; POP r5 = vaddr
+  1 0 20
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; emit POP r0   (value)
+  1 0 1
+  1 1 1
+  2 2 5
+  1 3 0
+  21 EMIT            ; emit LI r1, vaddr
+  1 0 9
+  1 1 1
+  1 2 0
+  1 3 0
+  21 EMIT            ; emit ST r1, r0
+  22
+
+st_if:
+  21 lex
+  21 cond            ; -> bool on the compiled program's stack
+  1 0 20
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; emit POP r0
+  1 0 11             ; JZ
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT
+  21 fixpush_b
+  1 1 6              ; K_THEN — consume 'then'
+  21 expect_kw
+  21 statement       ; then-part
+  1 0 3
+  15 1 13 0
+  12 1 if_noelse
+  1 0 7              ; K_ELSE
+  15 1 12 0
+  12 1 if_noelse
+  21 fixpop_patch    ; JZ -> else start (here)
+  1 0 10             ; JMP over else
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT
+  21 fixpush_a
+  21 lex
+  21 statement
+  21 fixpop_patch    ; JMP -> end (here)
+  22
+if_noelse:
+  21 fixpop_patch    ; JZ -> here
+  22
+
+st_while:
+  21 lex
+  1 0 2
+  27 5 14 0          ; r5 = ci/4 = loop-top instruction number
+  19 5               ; PUSH loop-top (compiler stack)
+  21 cond            ; -> bool on the compiled program's stack
+  1 0 20
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; emit POP r0
+  1 1 9              ; K_DO — consume 'do'
+  21 expect_kw
+  1 0 11             ; JZ
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT
+  21 fixpush_b
+  21 statement       ; body
+  20 5               ; POP loop-top
+  1 0 10             ; JMP
+  2 1 5
+  1 2 0
+  1 3 0
+  21 EMIT
+  21 fixpop_patch    ; JZ -> here
+  22
+
+st_writeln:
+  21 lex
+  1 0 4
+  15 1 13 0
+  12 1 wl_bare
+  1 0 40             ; '('
+  15 1 12 0
+  12 1 wl_bare
+  21 lex
+  1 0 4
+  15 1 13 0
+  12 1 wl_expr
+  1 0 41             ; ')' immediately: writeln()
+  15 1 12 0
+  12 1 wl_expr
+  21 lex
+  10 wl_nl
+wl_expr:
+  21 expr
+  1 1 41
+  21 expect_sym
+  1 0 20
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; POP r0
+  1 0 16
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; PRINT r0
+  22
+wl_bare:
+wl_nl:               ; newline only
+  1 0 1
+  1 1 1
+  1 2 10
+  1 3 0
+  21 EMIT            ; LI r1, '\n'
+  1 0 17
+  1 1 1
+  1 2 0
+  1 3 0
+  21 EMIT            ; PRTC r1
+  22
+
+st_readln:
+  21 lex
+  1 1 40
+  21 expect_sym
+  1 0 2
+  15 1 13 0
+  12 1 err
+  21 varinfo
+  19 5               ; PUSH vaddr
+  21 lex
+  1 1 41
+  21 expect_sym
+  20 5               ; POP r5 = vaddr
+  1 0 18
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; READ r0
+  1 0 1
+  1 1 1
+  2 2 5
+  1 3 0
+  21 EMIT            ; LI r1, vaddr
+  1 0 9
+  1 1 1
+  1 2 0
+  1 3 0
+  21 EMIT            ; ST r1, r0
+  22
+
+; ============================================================================
+; expressions: value left on the data stack
+; ============================================================================
+cond:                ; expr RELOP expr -> boolean pushed
+  21 expr            ; left
+  1 0 4
+  15 1 13 0
+  12 1 err
+  1 0 60             ; '<'
+  15 1 12 0
+  12 1 c_le
+  1 5 14
+  1 6 1
+  1 7 0              ; JLT, init 1, set 0
+  10 c_have
+c_le:
+  1 0 301
+  15 1 12 0
+  12 1 c_gt
+  1 5 13
+  1 6 0
+  1 7 1              ; JGT skip, init 0, set 1
+  10 c_have
+c_gt:
+  1 0 62
+  15 1 12 0
+  12 1 c_eq
+  1 5 13
+  1 6 1
+  1 7 0              ; JGT, init 1, set 0
+  10 c_have
+c_eq:
+  1 0 61
+  15 1 12 0
+  12 1 c_ge
+  1 5 11
+  1 6 1
+  1 7 0              ; JZ, init 1, set 0
+  10 c_have
+c_ge:
+  1 0 303
+  15 1 12 0
+  12 1 c_ne
+  1 5 14
+  1 6 0
+  1 7 1              ; JLT skip, init 0, set 1
+  10 c_have
+c_ne:
+  1 0 302
+  15 1 12 0
+  12 1 err
+  1 5 12
+  1 6 0
+  1 7 1              ; JNZ, init 0, set 1
+c_have:
+  19 5
+  19 6
+  19 7               ; save jumpop/init/set across lex
+  21 lex             ; past relop
+  21 expr            ; right
+  20 7
+  20 6
+  20 5
+  1 0 2
+  27 4 14 0          ; r4 = ci/4 = current instruction number
+  1 0 6
+  3 4 4 0            ; target = k + 6 (the PUSH)
+  19 4               ; PUSH target
+  1 0 20
+  1 1 1
+  1 2 0
+  1 3 0
+  21 EMIT            ; POP r1 = right
+  1 0 20
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; POP r0 = left
+  1 0 15
+  1 1 2
+  1 2 0
+  1 3 1
+  21 EMIT            ; CMP r2, r0, r1
+  1 0 1
+  1 1 3
+  2 2 6
+  1 3 0
+  21 EMIT            ; LI r3, init
+  20 4               ; POP target
+  2 0 5              ; jumpop
+  1 1 2
+  2 2 4
+  1 3 0
+  21 EMIT            ; JOP r2, target
+  1 0 1
+  1 1 3
+  2 2 7
+  1 3 0
+  21 EMIT            ; LI r3, set
+  1 0 19
+  1 1 3
+  1 2 0
+  1 3 0
+  21 EMIT            ; PUSH r3
+  22
+
+expr:
+  21 term
+ex_loop:
+  1 0 4
+  15 1 13 0
+  12 1 ex_minus
+  1 0 43             ; '+'
+  15 1 12 0
+  12 1 ex_minus
+  21 lex
+  21 term
+  1 0 3
+  21 gen_binop       ; ADD
+  10 ex_loop
+ex_minus:
+  1 0 4
+  15 1 13 0
+  12 1 ex_done
+  1 0 45             ; '-'
+  15 1 12 0
+  12 1 ex_done
+  21 lex
+  21 term
+  1 0 4
+  21 gen_binop       ; SUB
+  10 ex_loop
+ex_done:
+  22
+
+term:
+  21 factor
+tm_loop:
+  1 0 4
+  15 1 13 0
+  12 1 tm_div
+  1 0 42             ; '*'
+  15 1 12 0
+  12 1 tm_div
+  21 lex
+  21 factor
+  1 0 5
+  21 gen_binop       ; MUL
+  10 tm_loop
+tm_div:
+  1 0 3
+  15 1 13 0
+  12 1 tm_mod
+  1 0 10             ; K_DIV
+  15 1 12 0
+  12 1 tm_mod
+  21 lex
+  21 factor
+  1 0 6
+  21 gen_binop       ; DIV
+  10 tm_loop
+tm_mod:
+  1 0 3
+  15 1 13 0
+  12 1 tm_done
+  1 0 11             ; K_MOD
+  15 1 12 0
+  12 1 tm_done
+  21 lex
+  21 factor
+  1 0 7
+  21 gen_binop       ; MOD
+  10 tm_loop
+tm_done:
+  22
+
+factor:
+  1 0 1              ; T_NUM
+  15 1 13 0
+  12 1 fa_var
+  1 0 1
+  1 1 0
+  2 2 12
+  1 3 0
+  21 EMIT            ; LI r0, number
+  1 0 19
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; PUSH r0
+  21 lex
+  22
+fa_var:
+  1 0 2              ; T_VAR
+  15 1 13 0
+  12 1 fa_lparen
+  21 varinfo         ; r5 = vaddr
+  1 0 1
+  1 1 1
+  2 2 5
+  1 3 0
+  21 EMIT            ; LI r1, vaddr
+  1 0 8
+  1 1 0
+  1 2 1
+  1 3 0
+  21 EMIT            ; LD r0, r1
+  1 0 19
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; PUSH r0
+  21 lex
+  22
+fa_lparen:
+  1 0 4
+  15 1 13 0
+  12 1 fa_minus
+  1 0 40
+  15 1 12 0
+  12 1 fa_minus
+  21 lex
+  21 expr
+  1 1 41
+  21 expect_sym
+  22
+fa_minus:            ; unary minus
+  1 0 45
+  15 1 12 0
+  12 1 err
+  21 lex
+  21 factor
+  1 0 20
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; POP r0
+  1 0 1
+  1 1 1
+  1 2 0
+  1 3 0
+  21 EMIT            ; LI r1, 0
+  1 0 4
+  1 1 2
+  1 2 1
+  1 3 0
+  21 EMIT            ; SUB r2, r1, r0
+  1 0 19
+  1 1 2
+  1 2 0
+  1 3 0
+  21 EMIT            ; PUSH r2
+  22
+
+gen_binop:           ; r0 = VM opcode; pops 2, pushes result
+  2 8 0              ; stash op (no lex until done)
+  1 0 20
+  1 1 1
+  1 2 0
+  1 3 0
+  21 EMIT            ; POP r1
+  1 0 20
+  1 1 0
+  1 2 0
+  1 3 0
+  21 EMIT            ; POP r0
+  2 0 8
+  1 1 2
+  1 2 0
+  1 3 1
+  21 EMIT            ; op r2, r0, r1
+  1 0 19
+  1 1 2
+  1 2 0
+  1 3 0
+  21 EMIT            ; PUSH r2
+  22
+
+; ============================================================================
+; code emission + fixups + output
+; ============================================================================
+EMIT:                ; r0=op r1=a r2=b r3=c; writes 4 words at CB+ci
+  1 4 300000
+  3 4 4 14
+  9 4 0
+  29 4
+  9 4 1
+  29 4
+  9 4 2
+  29 4
+  9 4 3
+  1 4 4
+  3 14 14 4          ; ci += 4
+  22
+
+fixpush_b:           ; remember word address of just-emitted b operand
+  1 4 300000
+  3 4 4 14
+  30 4
+  30 4
+  1 0 70000
+  3 0 0 10
+  9 0 4
+  29 10
+  22
+
+fixpush_a:           ; remember word address of just-emitted a operand
+  1 4 300000
+  3 4 4 14
+  1 0 3
+  4 4 4 0
+  1 0 70000
+  3 0 0 10
+  9 0 4
+  29 10
+  22
+
+fixpop_patch:        ; pop word address; store current instruction number
+  30 10
+  1 0 70000
+  3 0 0 10
+  8 0 0              ; r0 = word address
+  1 4 2
+  27 1 14 4          ; r1 = ci / 4
+  9 0 1
+  22
+
+output:              ; print CB as a NaN stream: op + arity(op) operands
+  1 1 300000         ; r1 = word cursor
+  1 2 300000
+  3 2 2 14           ; r2 = CB + ci (end)
+out_instr:
+  15 3 1 2
+  11 3 out_done      ; cursor == end -> done
+  8 0 1              ; r0 = op
+  16 0               ; PRINT op
+  1 4 41000          ; r4 = ART
+  3 4 4 0
+  8 5 4              ; r5 = arity[op]
+  1 6 1              ; k = 1
+out_args:
+  3 4 1 6            ; r4 = cursor + k (cursor is already absolute)
+  8 0 4
+  16 0               ; PRINT operand
+  29 6               ; k++
+  15 3 5 6           ; cmp(arity, k)
+  14 3 out_next      ; arity < k -> instruction done
+  10 out_args
+out_next:
+  1 4 4
+  3 1 1 4            ; cursor += 4 words
+  10 out_instr
+out_done:
+  22

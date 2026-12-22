@@ -1,0 +1,7 @@
+# countdown.nan - 10 down to 1. the hello world of loops i guess
+
+1 0 10      # 0: r0 = 10
+16 0        # 1: print          <-- loop target
+30 0        # 2: r0 = r0 - 1
+12 0 1      # 3: not zero yet? goto 1
+0           # 4: done, finally
