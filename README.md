@@ -128,6 +128,14 @@ NaN, rebuild and re-verify with one command:
 make update
 ```
 
+## Packages
+
+Static linking with the built-in package manager: packages are
+directories with a numeric code file and a manifest declaring their
+exported functions; `nanpkg` links them into one machine image and
+resolves every cross-package call. Package-level ABI: args in `r0`,
+`r1`, result in `r5`. See `docs/PACKAGES.md` and `make pkgdemo`.
+
 ## Encrypted bytecode
 
 `.nanb` files are not readable — unlike the assembly, a hexdump shows

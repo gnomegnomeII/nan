@@ -1,0 +1,5 @@
+# the callmap: insn index = package.export. the linker rewrites the
+# operand at each index with the resolved address. misspell a name
+# and the linker will hunt you down
+2 = math.add
+4 = math.mul

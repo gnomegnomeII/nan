@@ -1,0 +1,13 @@
+# calc.nan - reads 2 numbers, calls the math package for the sum and
+# the product, prints both. the CALL operands are placeholders that
+# the linker patches (see calc.link) - they point at 0 pre-link,
+# which is a valid index but a fantastic way to hang if you run this
+# unlinked. dont run it unlinked
+
+18 0        # 0: r0 = read a
+18 1        # 1: r1 = read b
+21 0        # 2: CALL -> math.add   (placeholder, patched by nanpkg)
+16 5        # 3: print the sum
+21 0        # 4: CALL -> math.mul   (placeholder, patched by nanpkg)
+16 5        # 5: print the product
+0           # 6: halt

@@ -1,0 +1,6 @@
+# the manifest. exports are name:instruction_index pairs. the count
+# must match the code or the linker loses its damn mind
+name = math
+version = 1
+export = add:3
+export = mul:7

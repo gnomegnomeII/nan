@@ -53,7 +53,18 @@ PROFIN   = examples/perf/bench.nan examples/basic/fib.nan \
 
 .DEFAULT_GOAL = all
 
-all: $(BINDIR)/nanac $(BINDIR)/nanasm $(BINDIR)/nanvm $(BINDIR)/nma
+all: $(BINDIR)/nanac $(BINDIR)/nanasm $(BINDIR)/nanvm $(BINDIR)/nma $(BINDIR)/nanpkg
+
+$(BINDIR)/nanpkg: src/tools/nanpkg.c $(LIBOBJ)
+	@mkdir -p $(BINDIR)
+	$(CC) $(CFLAGS) $(INC) src/tools/nanpkg.c $(LIBOBJ) -o $@
+
+# ---- packages: static linking demo (math package + calc app) ----
+pkg/calc/calc.nanb: pkg/calc/calc.nan pkg/calc/calc.link pkg/math/math.nan pkg/math/math.np $(BINDIR)/nanpkg
+	./bin/nanpkg build pkg/calc/calc.nan -l pkg/calc/calc.link pkg/math -o pkg/calc/calc.nanb
+
+pkgdemo: pkg/calc/calc.nanb
+	@echo "3 and 7 through the math package:"; echo "3 7" | ./bin/nanvm pkg/calc/calc.nanb
 
 $(BUILDDIR)/%.o: $(SRCD)/%.c
 	@mkdir -p $(dir $@)

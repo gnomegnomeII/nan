@@ -1,0 +1,15 @@
+# math.nan - the math package. the NaN-level ABI: args in r0 and r1,
+# the result lands in r5, ret back to the caller. exports add at
+# instruction 3 and mul at 7 (see math.np). the nops are just padding,
+# the indices have to line up with the manifest or the linker will
+# shame everyone involved
+
+0            # 0: nop (padding)
+0            # 1: nop
+0            # 2: nop
+3 5 0 1      # 3: add: r5 = r0 + r1     <-- export add:3
+22           # 4: ret
+0            # 5: nop
+0            # 6: nop
+5 5 0 1      # 7: mul: r5 = r0 * r1     <-- export mul:7
+22           # 8: ret
