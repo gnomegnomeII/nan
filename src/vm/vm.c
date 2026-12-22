@@ -269,6 +269,16 @@ int nan_vm_run(const NanProgram *p, const NanVmConfig *cfg, NanVmStats *stats)
     }
     mem[code_words] = NAN_OP_HALT;    /* sentinel: falling off the end halts */
 
+    /* the $$write data segment lands at its fixed home, word-aligned
+     * above the code. LD/PUTS find it there; that is the whole trick */
+    if (p->data_count) {
+        if (NAN_DATA_ORIGIN + p->data_count > cfg->mem_words)
+            die("vm: --mem too small for the data segment (%llu words at %u)",
+                (unsigned long long)p->data_count, NAN_DATA_ORIGIN);
+        for (size_t i = 0; i < p->data_count; i++)
+            mem[NAN_DATA_ORIGIN + i] = p->data[i];
+    }
+
     const u64 fuel = cfg->max_steps;      /* hoisted: hot-path locals   */
     const int trace = cfg->trace;
     const u64 mem_words = cfg->mem_words;
@@ -328,7 +338,8 @@ int nan_vm_run(const NanProgram *p, const NanVmConfig *cfg, NanVmStats *stats)
         [NAN_OP_SUB_SUBJNZ] = &&L_NAN_OP_SUB_SUBJNZ,
         [NAN_OP_CMPJLT] = &&L_NAN_OP_CMPJLT, [NAN_OP_CMPJGT] = &&L_NAN_OP_CMPJGT,
         [NAN_OP_CMPJZ]  = &&L_NAN_OP_CMPJZ,  [NAN_OP_CMPJNZ] = &&L_NAN_OP_CMPJNZ,
-        [NAN_OP_JITRUN] = &&L_NAN_OP_JITRUN
+        [NAN_OP_JITRUN] = &&L_NAN_OP_JITRUN,
+        [NAN_OP_DATA]   = &&L_NAN_OP_DATA
     };
     static const void *disp_checked[256] = {
         [0 ... 255] = &&C_BAD,
@@ -359,7 +370,8 @@ int nan_vm_run(const NanProgram *p, const NanVmConfig *cfg, NanVmStats *stats)
         [NAN_OP_SUB_SUBJNZ] = &&C_NAN_OP_SUB_SUBJNZ,
         [NAN_OP_CMPJLT] = &&C_NAN_OP_CMPJLT, [NAN_OP_CMPJGT] = &&C_NAN_OP_CMPJGT,
         [NAN_OP_CMPJZ]  = &&C_NAN_OP_CMPJZ,  [NAN_OP_CMPJNZ] = &&C_NAN_OP_CMPJNZ,
-        [NAN_OP_JITRUN] = &&C_NAN_OP_JITRUN
+        [NAN_OP_JITRUN] = &&C_NAN_OP_JITRUN,
+        [NAN_OP_DATA]   = &&C_NAN_OP_DATA
     };
 #pragma GCC diagnostic pop
     /* one selection at entry: plain runs never touch the guards */
@@ -735,6 +747,16 @@ CASE(NAN_OP_SUB_SUBJNZ) {
 /* the hot loop became native code: run it, adopt the exit pc. bails
  * (MMIO, code region, OOB) come back flagged and the interpreter
  * finishes that one instruction itself */
+/* $$write data slot (53): executing one means you jumped into your
+ * own data. the machine halts politely instead of shitting itself */
+CASE(NAN_OP_DATA) {
+    int code = (int)(r[0] & 0xFF);
+    free(mem); free(dc); free(dcfn); free(hot);
+    nan_jit_reset();
+    fflush(stdout);
+    return code;
+}
+
 CASE(NAN_OP_JITRUN) {
 #ifdef NAN_JIT_STUB
     pc = pc;                        /* debug: skip the native call */

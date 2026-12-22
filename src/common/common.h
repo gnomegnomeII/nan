@@ -18,7 +18,9 @@ typedef uint32_t u32;
 typedef int32_t  i32;
 typedef uint8_t  u8;
 
-#define NAN_MAX_OP   41   /* highest valid opcode number   */
+#define NAN_MAX_OP   53   /* highest user-encodable opcode (53 = $$write data) */
+#define NAN_OP_DATA  53   /* internal marker op for a $$write data slot */
+#define NAN_DATA_ORIGIN 500000   /* where the assembler puts $$write data */
 #define NAN_MAX_FUSED_OP 52  /* internal fused ops, not user encodable */
 #define NAN_NUM_REGS 16   /* registers r0 .. r15           */
 
@@ -111,6 +113,9 @@ typedef struct {
     NanInstr *items;
     size_t    count;
     size_t    cap;
+    u64      *data;        /* $$write data segment (char words)   */
+    size_t    data_count;
+    size_t    data_cap;
 } NanProgram;
 
 /* Opcode metadata (implemented in parser.c). */
@@ -122,6 +127,7 @@ u32         nan_cycles(u32 op);     /* estimated dispatch cycles            */
 
 void nan_program_push(NanProgram *p, NanInstr ins);
 void nan_program_reserve(NanProgram *p, size_t n);
+void nan_program_data_push(NanProgram *p, u64 word);
 void nan_program_free(NanProgram *p);
 
 /* Range-check registers and jump targets against the whole program. */

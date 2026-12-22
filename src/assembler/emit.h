@@ -22,6 +22,7 @@
 
 #include "common.h"
 
+#define NANBC_VERSION 3u   /* v3: + $$write data segment after the code */
 #define NANBC_MAGIC2 0x4E414E32ull   /* "NAN2" */
 #define NANBC_KEY    0x4E614E424E614E42ull
 

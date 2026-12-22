@@ -58,9 +58,10 @@ void nan_emit_binary(const NanProgram *p, const char *path)
     if (nonce == 0) nonce = NANBC_KEY;
 
     /* build the whole image in memory, then one fwrite: fputc per
-     * byte was ~60 syscalls buffered... anyway, this is faster */
+     * byte was ~60 syscalls buffered... anyway, this is faster.
+     * v3: the $$write data segment rides after the code words */
     size_t nwords = p->count * 4;
-    size_t img_size = 32 + nwords * 8;
+    size_t img_size = 40 + nwords * 8 + p->data_count * 8;
     u8 *img = xmalloc(img_size);
 
     u64 *plain = xmalloc(nwords * sizeof(u64));
@@ -78,8 +79,14 @@ void nan_emit_binary(const NanProgram *p, const char *path)
     for (int i = 0; i < 8; i++) *w++ = (u8)(nonce >> (8 * i));
     u64 cnt = (u64)p->count ^ ks_next();
     for (int i = 0; i < 8; i++) *w++ = (u8)(cnt >> (8 * i));
+    u64 dcnt = (u64)p->data_count ^ ks_next();
+    for (int i = 0; i < 8; i++) *w++ = (u8)(dcnt >> (8 * i));
     for (size_t i = 0; i < nwords; i++) {
         u64 v = plain[i] ^ ks_next();
+        for (int b = 0; b < 8; b++) *w++ = (u8)(v >> (8 * b));
+    }
+    for (size_t i = 0; i < p->data_count; i++) {
+        u64 v = p->data[i] ^ ks_next();
         for (int b = 0; b < 8; b++) *w++ = (u8)(v >> (8 * b));
     }
     u64 sum = fnv1a(plain, nwords) ^ NANBC_KEY ^ nonce;
@@ -137,20 +144,28 @@ NanProgram nan_load_binary(const char *path, const char *filename)
     ks_init(nonce);
 
     u64 count = get_u64(buf + 16) ^ ks_next();
-    if (count > MAX_INSTRS || (u64)size != 32 + count * 32)
+    u64 dcount = get_u64(buf + 24) ^ ks_next();
+    if (count > MAX_INSTRS || dcount > MAX_INSTRS ||
+        (u64)size != 40 + count * 32 + dcount * 8)
         die("%s: corrupt bytecode (bad instruction count)", filename);
 
     size_t nwords = (size_t)count * 4;
     u64 *plain = xmalloc(nwords * sizeof(u64));
     for (size_t i = 0; i < nwords; i++)
-        plain[i] = get_u64(buf + 24 + (size_t)i * 8) ^ ks_next();
+        plain[i] = get_u64(buf + 32 + (size_t)i * 8) ^ ks_next();
+    size_t dwords = (size_t)dcount;
+    u64 *data = dwords ? xmalloc(dwords * sizeof(u64)) : NULL;
+    for (size_t i = 0; i < dwords; i++)
+        data[i] = get_u64(buf + 32 + nwords * 8 + (size_t)i * 8) ^ ks_next();
 
     u64 want = fnv1a(plain, nwords) ^ NANBC_KEY ^ nonce;
-    if (get_u64(buf + 24 + nwords * 8) != want)
+    if (get_u64(buf + 32 + nwords * 8 + dwords * 8) != want)
         die("%s: corrupt bytecode (checksum mismatch — tampered or truncated)",
             filename);
 
     NanProgram p = {0};
+    p.data = data;
+    p.data_count = dwords;
     for (u64 i = 0; i < count; i++) {
         NanInstr ins;
         ins.op = (u32)plain[i * 4 + 0];

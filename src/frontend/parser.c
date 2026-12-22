@@ -7,6 +7,7 @@
  */
 #include "parser.h"
 #include "util.h"
+#include <string.h>
 
 #include <stdio.h>
 
@@ -16,7 +17,7 @@
 
 /* operand count per opcode, indexed by opcode number (the fused
  * virtual ops 42..45 are internal, but get metadata for traces) */
-static const u8 k_arity[NAN_MAX_FUSED_OP + 1] = {
+static const u8 k_arity[NAN_MAX_FUSED_OP + 2] = {
     /*0 HALT */ 0, /*1 LI   */ 2, /*2 MOV */ 2, /*3 ADD */ 3,
     /*4 SUB  */ 3, /*5 MUL  */ 3, /*6 DIV */ 3, /*7 MOD */ 3,
     /*8 LD   */ 2, /*9 ST   */ 2, /*10 JMP*/ 1, /*11 JZ */ 2,
@@ -31,12 +32,13 @@ static const u8 k_arity[NAN_MAX_FUSED_OP + 1] = {
     /*42..45 fused virtual ops*/ 1, 1, 1, 1,
     /*46..47 triples*/ 1, 1,
     /*48..51 cmp+jcc*/ 1, 1, 1, 1,
-    /*52 JITRUN*/ 1
+    /*52 JITRUN*/ 1,
+    /*53 DATA (numeric stream data slot)*/ 3
 };
 
 /* mnemonics exist only for tooling messages and listings — the language
  * itself is numbers all the way down */
-static const char *const k_names[NAN_MAX_FUSED_OP + 1] = {
+static const char *const k_names[NAN_MAX_FUSED_OP + 2] = {
     "HALT", "LI",   "MOV",  "ADD",  "SUB",  "MUL",  "DIV",  "MOD",
     "LD",   "ST",   "JMP",  "JZ",   "JNZ",  "JGT",  "JLT",  "CMP",
     "PRINT","PRTC", "READ", "PUSH", "POP",  "CALL", "RET",  "AND",
@@ -46,11 +48,11 @@ static const char *const k_names[NAN_MAX_FUSED_OP + 1] = {
     "DEC+JNZ", "INC+JNZ", "ADD+JNZ", "SUB+JNZ",
     "ADD+SUB+JNZ", "SUB+SUB+JNZ",
     "CMP+JLT", "CMP+JGT", "CMP+JZ", "CMP+JNZ",
-    "JITRUN"
+    "JITRUN", "DATA"
 };
 
 /* bit k set => operand k must be a register number (r0..r15) */
-static const u8 k_regmask[NAN_MAX_FUSED_OP + 1] = {
+static const u8 k_regmask[NAN_MAX_FUSED_OP + 2] = {
     0, 1, 3, 7, 7, 7, 7, 7,    /* HALT LI MOV ADD SUB MUL DIV MOD  */
     3, 3, 0, 1, 1, 1, 1, 7,    /* LD ST JMP JZ JNZ JGT JLT CMP     */
     1, 1, 1, 1, 1, 0, 0, 7,    /* PRINT PRTC READ PUSH POP CALL RET*/
@@ -58,25 +60,26 @@ static const u8 k_regmask[NAN_MAX_FUSED_OP + 1] = {
     1,                         /* READC                            */
     1, 7, 7, 7, 7, 1, 1, 1, 3, /* PUTS GETS OPEN FREAD FWRITE
                                   FCLOSE FLSH ARGC ARGS            */
-    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0 /* fused virtual ops, JITRUN    */
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, /*52*/ 0 /*53 DATA*/
 };
 
 /* operand index that holds a code address, or -1.
  * JMP/CALL take only an address (operand 0); the conditional jumps
  * take (rs, addr), so their address is operand 1. */
-static const signed char k_jump_slot[NAN_MAX_FUSED_OP + 1] = {
+static const signed char k_jump_slot[NAN_MAX_FUSED_OP + 2] = {
     -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,   /* 0..9  */
      0, 1, 1, 1, 1,-1,-1,-1,-1,-1,   /* 10..19: JMP JZ JNZ JGT JLT */
     -1, 0,-1,-1,-1,-1,-1,-1,-1,-1,   /* 20..29: CALL               */
     -1,-1,-1,                        /* 30..32                     */
     -1,-1,-1,-1,-1,-1,-1,-1,-1,      /* 33..41: I/O                */
-    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1 /* 42..52: fused virtual ops  */
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,/* 42..52: fused virtual ops  */
+    -1                               /* 53: DATA                   */
 };
 
-u8 nan_arity(u32 op)      { return op <= NAN_MAX_FUSED_OP ? k_arity[op]     : 0xFF; }
-const char *nan_op_name(u32 op) { return op <= NAN_MAX_FUSED_OP ? k_names[op] : "??"; }
-u8 nan_regmask(u32 op)    { return op <= NAN_MAX_FUSED_OP ? k_regmask[op]   : 0; }
-i32 nan_jump_slot(u32 op) { return op <= NAN_MAX_FUSED_OP ? k_jump_slot[op] : -1; }
+u8 nan_arity(u32 op)      { return op <= NAN_MAX_OP ? k_arity[op]     : 0xFF; }
+const char *nan_op_name(u32 op) { return op <= NAN_MAX_OP ? k_names[op] : "??"; }
+u8 nan_regmask(u32 op)    { return op <= NAN_MAX_OP ? k_regmask[op]   : 0; }
+i32 nan_jump_slot(u32 op) { return op <= NAN_MAX_OP ? k_jump_slot[op] : -1; }
 
 /* measured dispatch costs on this VM (cycles, ballpark): plain ALU is
  * ~1, memory ops pay an address decode, io ops pay the world */
@@ -92,7 +95,7 @@ static const u32 k_cycles[NAN_MAX_FUSED_OP + 1] = {
     1, 1, 1, 1, 1                      /* fused virtual ops               */
 };
 
-u32 nan_cycles(u32 op)    { return op <= NAN_MAX_FUSED_OP ? k_cycles[op] : 16; }
+u32 nan_cycles(u32 op)    { return op <= NAN_MAX_OP ? k_cycles[op] : 16; }
 
 /* ------------------------------------------------------------------ */
 /* program building                                                    */
@@ -115,11 +118,23 @@ void nan_program_reserve(NanProgram *p, size_t n)
     }
 }
 
+void nan_program_data_push(NanProgram *p, u64 word)
+{
+    if (p->data_count == p->data_cap) {
+        p->data_cap = p->data_cap ? p->data_cap * 2 : 64;
+        p->data = xrealloc(p->data, p->data_cap * sizeof(u64));
+    }
+    p->data[p->data_count++] = word;
+}
+
 void nan_program_free(NanProgram *p)
 {
     free(p->items);
+    free(p->data);
     p->items = NULL;
+    p->data = NULL;
     p->count = p->cap = 0;
+    p->data_count = p->data_cap = 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -203,6 +218,29 @@ NanProgram nan_parse_asm(const NanTokList *toks, const char *file)
         NanTok t0 = cur_peek(&c);
         if (t0.kind == NAN_TOK_EOF) break;
         if (t0.kind == NAN_TOK_NL) { c.i++; continue; }
+
+        /* $$write "text" — embed the string as char words in the data
+         * segment at NAN_DATA_ORIGIN. a label on the line binds to the
+         * data address, so LD/PUTS can find the shit later */
+        if (t0.kind == NAN_TOK_DIR) {
+            char *dn = t0.str;
+            if (strcmp(dn, "$$write") != 0)
+                die("%s:%u: unknown directive %s (only $$write exists)",
+                    file, t0.line, dn);
+            c.i++;
+            NanTok sv = cur_peek(&c);
+            if (sv.kind != NAN_TOK_STR)
+                die("%s:%u: $$write needs a \"string\"", file, sv.line);
+            c.i++;
+            const char *t = sv.str;
+            do {
+                nan_program_data_push(&p, (u64)(unsigned char)*t);
+            } while (*t++);
+            /* the data address is NAN_DATA_ORIGIN + the chars pushed so
+             * far (this string included its NUL). one $$write per
+             * program keeps you sane; chains offset by their lengths */
+            continue;
+        }
 
         NanInstr ins = parse_instr(&c);
 

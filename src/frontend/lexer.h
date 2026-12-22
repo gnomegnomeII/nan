@@ -9,12 +9,15 @@
 typedef enum {
     NAN_TOK_NUM,   /* a number: decimal, or 0x hex; may be negative */
     NAN_TOK_NL,    /* newline (only kept when keep_newlines is set) */
+    NAN_TOK_STR,   /* "quoted string" — assembler data directive only */
+    NAN_TOK_DIR,   /* $$name — assembler directive (str = name) */
     NAN_TOK_EOF
 } NanTokKind;
 
 typedef struct {
     NanTokKind kind;
     i64        num;
+    char      *str;   /* NAN_TOK_STR/NAN_TOK_DIR payload, owned */
     u32        line;
 } NanTok;
 
@@ -25,9 +28,9 @@ typedef struct {
 } NanTokList;
 
 /* Tokenize `src`.  Numbers only; '#' starts a comment to end of line.
- * When keep_newlines is non-zero, newlines are emitted as NAN_TOK_NL
- * (used by the line-oriented assembler); otherwise they are whitespace
- * (used by the pure stream of the NaN language). */
+ * When keep_newlines is non-zero (the line-oriented assembler), quoted
+ * strings and $$directives are also recognized — the pure language
+ * stream stays numbers-only, as god intended. */
 NanTokList nan_lex(const char *src, int keep_newlines, const char *filename);
 void       nan_lex_free(NanTokList *list);
 

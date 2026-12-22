@@ -21,6 +21,8 @@ static void push_tok(NanTokList *l, NanTok t)
 
 void nan_lex_free(NanTokList *l)
 {
+    for (size_t i = 0; i < l->count; i++)
+        free(l->items[i].str);          /* only STR/DIR own heap memory */
     free(l->items);
     l->items = NULL;
     l->count = l->cap = 0;
@@ -43,9 +45,47 @@ NanTokList nan_lex(const char *src, int keep_newlines, const char *filename)
     while (*s) {
         char ch = *s;
 
+        /* $$directives and "quoted strings" exist only in the line
+         * oriented assembler. the pure language stream rejects them:
+         * NaN programs are numbers, full stop */
+        if (keep_newlines && ch == '$') {
+            const char *d0 = s;
+            while (*s && *s != ' ' && *s != '\t' && *s != '\n' && *s != '#') s++;
+            size_t dl = (size_t)(s - d0);
+            if (dl < 3) die("%s:%u: bare '$' is not a thing", filename, line);
+            char *name = xmalloc(dl + 1);
+            memcpy(name, d0, dl);
+            name[dl] = 0;
+            NanTok t = { NAN_TOK_DIR, 0, name, line };
+            push_tok(&l, t);
+            continue;
+        }
+        if (keep_newlines && ch == '"') {
+            s++;
+            char *buf = xmalloc(strlen(s) + 1);
+            size_t bl = 0;
+            while (*s && *s != '"') {
+                char c = *s++;
+                if (c == '\\' && *s) {
+                    c = *s++;
+                    if (c == 'n') c = '\n';
+                    else if (c == 't') c = '\t';
+                    else if (c == '\\') c = '\\';
+                    else if (c == '"') c = '"';
+                }
+                buf[bl++] = c;
+            }
+            if (*s != '"') die("%s:%u: unterminated string — close your damn quotes", filename, line);
+            s++;
+            buf[bl] = 0;
+            NanTok t = { NAN_TOK_STR, (i64)bl, buf, line };
+            push_tok(&l, t);
+            continue;
+        }
+
         if (ch == '\n') {
             if (keep_newlines) {
-                NanTok t = { NAN_TOK_NL, 0, line };
+                NanTok t = { NAN_TOK_NL, 0, NULL, line };
                 push_tok(&l, t);
             }
             line++;
@@ -96,7 +136,7 @@ NanTokList nan_lex(const char *src, int keep_newlines, const char *filename)
             if (errno == ERANGE)
                 die("%s:%u: number out of 64-bit range", filename, tline);
 
-            NanTok t = { NAN_TOK_NUM, v, tline };
+            NanTok t = { NAN_TOK_NUM, v, NULL, tline };
             push_tok(&l, t);
             continue;
         }
@@ -107,7 +147,7 @@ NanTokList nan_lex(const char *src, int keep_newlines, const char *filename)
             (unsigned char)ch);
     }
 
-    NanTok eof = { NAN_TOK_EOF, 0, line };
+    NanTok eof = { NAN_TOK_EOF, 0, NULL, line };
     push_tok(&l, eof);
     return l;
 }
